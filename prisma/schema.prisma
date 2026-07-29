@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  birthDate    DateTime @db.Date
+  passwordHash String
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("users")
+}
+
+enum EditorialSectionType {
+  INTRODUCTION
+  TERRITORY
+  GEOGRAPHY
+  HISTORY
+  CULTURE
+  CUSTOMS
+  CUISINE
+  RELIGION
+  FLAG
+  SPORTS
+  CURIOSITIES
+}
+
+enum CountrySyncStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model Country {
+  id           String                    @id @default(uuid())
+  alpha2       String                    @unique @db.Char(2)
+  alpha3       String                    @unique @db.Char(3)
+  numericCode  String?                   @unique @db.Char(3)
+  slug         String                    @unique
+  externalData CountryExternalData?
+  translations CountryTranslation[]
+  sections     CountryEditorialSection[]
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+
+  @@map("countries")
+}
+
+model CountryExternalData {
+  countryId          String   @id
+  dataHash           String
+  region             String
+  subregion          String?
+  capitalName        String?
+  capitalLatitude    Float?
+  capitalLongitude   Float?
+  areaKm2            Float?
+  population         BigInt?
+  densityPerKm2      Float?
+  latitude           Float?
+  longitude          Float?
+  flagEmoji          String?
+  flagSvgUrl         String?
+  flagPngUrl         String?
+  flagDescription    String?
+  aliases            Json
+  borders            Json
+  callingCodes       Json
+  currencies         Json
+  languages          Json
+  timezones          Json
+  tlds                Json
+  rawData             Json?
+  sourceUpdatedAt    DateTime?
+  lastSuccessfulSync DateTime
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  country             Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@index([region])
+  @@index([subregion])
+  @@map("country_external_data")
+}
+
+model CountryTranslation {
+  id           String   @id @default(uuid())
+  countryId    String
+  locale       String
+  commonName   String
+  officialName String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  country      Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@unique([countryId, locale])
+  @@index([locale, commonName])
+  @@map("country_translations")
+}
+
+model CountryEditorialSection {
+  id                String                   @id @default(uuid())
+  countryId         String
+  locale            String
+  type              EditorialSectionType
+  title             String
+  summary           String?
+  paragraphs        Json
+  structuredContent Json?
+  position          Int                      @default(0)
+  sources           CountryEditorialSource[]
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  country           Country                  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@unique([countryId, locale, type])
+  @@index([countryId, locale, position])
+  @@map("country_editorial_sections")
+}
+
+model CountryEditorialSource {
+  id          String                  @id @default(uuid())
+  sectionId   String
+  label       String
+  publisher   String
+  url         String
+  accessedAt  DateTime                @db.Date
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  section     CountryEditorialSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@index([sectionId])
+  @@map("country_editorial_sources")
+}
+
+model CountrySyncRun {
+  id             String            @id @default(uuid())
+  status         CountrySyncStatus @default(RUNNING)
+  startedAt      DateTime          @default(now())
+  finishedAt     DateTime?
+  attemptCount   Int               @default(0)
+  fetchedCount   Int               @default(0)
+  createdCount   Int               @default(0)
+  updatedCount   Int               @default(0)
+  unchangedCount Int               @default(0)
+  rejectedCount  Int               @default(0)
+  errorSummary   String?
+
+  @@index([startedAt])
+  @@index([status])
+  @@map("country_sync_runs")
+}
